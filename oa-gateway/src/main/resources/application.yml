@@ -1,0 +1,36 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: oa-gateway
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        namespace: ${NACOS_NAMESPACE:}
+    gateway:
+      routes:
+        - id: oa-auth
+          uri: lb://oa-auth
+          predicates:
+            - Path=/auth/**
+          filters:
+            - StripPrefix=0
+        - id: oa-system
+          uri: lb://oa-system
+          predicates:
+            - Path=/system/**
+          filters:
+            - StripPrefix=0
+        - id: oa-workflow
+          uri: lb://oa-workflow
+          predicates:
+            - Path=/workflow/**
+          filters:
+            - StripPrefix=0
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}

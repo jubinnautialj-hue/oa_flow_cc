@@ -1,0 +1,176 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: oa-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: oa_flow
+      TZ: Asia/Shanghai
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d
+      - ./docker/mysql/conf/my.cnf:/etc/mysql/conf.d/my.cnf
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_general_ci --default-authentication-plugin=mysql_native_password --character-set-client-handshake=FALSE --init-connect='SET NAMES utf8mb4'
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - oa-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: oa-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - oa-network
+
+  nacos:
+    image: nacos/nacos-server:v2.3.1
+    container_name: oa-nacos
+    environment:
+      MODE: standalone
+      SPRING_DATASOURCE_PLATFORM: ""
+      JVM_XMS: 256m
+      JVM_XMX: 256m
+    ports:
+      - "8848:8848"
+      - "9848:9848"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8848/nacos/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - oa-network
+
+  oa-gateway:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.gateway
+    container_name: oa-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      NACOS_ADDR: nacos:8848
+      REDIS_HOST: redis
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    depends_on:
+      nacos:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - oa-network
+
+  oa-auth:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.auth
+    container_name: oa-auth
+    ports:
+      - "9100:9100"
+    environment:
+      NACOS_ADDR: nacos:8848
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root123
+      REDIS_HOST: redis
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    depends_on:
+      nacos:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - oa-network
+
+  oa-system:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.system
+    container_name: oa-system
+    ports:
+      - "9200:9200"
+    environment:
+      NACOS_ADDR: nacos:8848
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root123
+      REDIS_HOST: redis
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    depends_on:
+      nacos:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - oa-network
+
+  oa-workflow:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.workflow
+    container_name: oa-workflow
+    ports:
+      - "9300:9300"
+    environment:
+      NACOS_ADDR: nacos:8848
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root123
+      REDIS_HOST: redis
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    depends_on:
+      nacos:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - oa-network
+
+  oa-ui:
+    build:
+      context: ./oa-ui
+      dockerfile: Dockerfile
+    container_name: oa-ui
+    ports:
+      - "80:80"
+    depends_on:
+      - oa-gateway
+    networks:
+      - oa-network
+
+volumes:
+  mysql-data:
+  redis-data:
+
+networks:
+  oa-network:
+    driver: bridge

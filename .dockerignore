@@ -1,0 +1,9 @@
+.git
+.gitignore
+README.md
+oa-ui/node_modules
+oa-ui/dist
+**/target
+**/*.iml
+.idea
+.vscode
